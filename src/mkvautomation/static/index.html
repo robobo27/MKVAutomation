@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MKVAutomation</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">MKV</span>
+      <div>
+        <h1>MKVAutomation</h1>
+        <p class="subtitle">Disc Ripping &bull; Track Flagging &bull; Extras Sorting &bull; TV Identification</p>
+      </div>
+    </div>
+    <div id="driveBanner" class="drive-banner">
+      <span class="dot offline" id="driveDot"></span>
+      <span id="driveText">Checking optical drive...</span>
+      <button
+        class="btn btn-sm"
+        id="btnQuickScan"
+        data-tooltip="Scan the loaded optical disc with MakeMKV &amp; DVD IFO reader"
+        data-tooltip-pos="bottom-left"
+      >Scan Disc</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <div class="tabs-left">
+      <button
+        class="tab active"
+        data-tab="disc"
+        data-tooltip="Inspect loaded DVD/Blu-ray titles and rip selected tracks"
+        data-tooltip-pos="bottom"
+      >Disc Drive</button>
+      <button
+        class="tab"
+        data-tab="movies"
+        data-tooltip="Inspect movie metadata, commentary/forced tracks, and sort extras"
+        data-tooltip-pos="bottom"
+      >Movies</button>
+      <button
+        class="tab"
+        data-tab="tv"
+        data-tooltip="Fix TV episode titles, strip MakeMKV suffixes, and identify unnamed clips"
+        data-tooltip-pos="bottom"
+      >TV Shows</button>
+      <button
+        class="tab"
+        data-tab="settings"
+        data-tooltip="Configure library folders, API keys, auto-open behavior, and view history"
+        data-tooltip-pos="bottom"
+      >Settings &amp; History</button>
+    </div>
+    <div class="tabs-right">
+      <button
+        class="btn btn-sm"
+        id="btnCollapseAllCards"
+        data-tooltip="Collapse or expand all windows in the current view"
+        data-tooltip-pos="bottom-left"
+      >Collapse All</button>
+    </div>
+  </nav>
+
+  <main class="container">
+    <!-- DISC TAB -->
+    <section id="tab-disc" class="tab-panel active">
+      <div class="card collapsible-card" id="cardDiscScanner">
+        <div class="card-header">
+          <div class="card-title-wrap" role="button" tabindex="0" aria-expanded="true">
+            <button type="button" class="card-collapse-btn" aria-label="Toggle section">&#9662;</button>
+            <span class="step-badge">DISC WORKFLOW</span>
+            <h2>Optical Disc Scanner &amp; Ripper</h2>
+            <span id="discCardSummary" class="card-collapse-summary"></span>
+          </div>
+          <div class="actions" style="align-items:center;">
+            <span id="discCacheStatusPill" class="badge low hidden"></span>
+            <button
+              type="button"
+              class="btn btn-danger hidden"
+              id="btnStopDiscOp"
+              data-tooltip="Immediately stop the currently running MakeMKV scan, DVD menu crawl, or disc rip and clean up temporary files"
+              data-tooltip-pos="left"
+            >&#9632; Stop</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <!-- 4-STEP PROCESSING PIPELINE -->
+          <div id="discPipeline" class="disc-pipeline" aria-label="Disc processing pipeline">
+            <div class="pipe-step is-pending" id="pipeStep1">
+              <div class="pipe-node" id="pipeNode1">1</div>
+              <div class="pipe-text">
+                <div class="pipe-title">Scan Disc &amp; TMDB</div>
+                <div class="pipe-sub" id="pipeSub1">Not scanned yet</div>
+              </div>
+            </div>
+            <div class="pipe-connector" id="pipeConn1"></div>
+            <div class="pipe-step is-pending" id="pipeStep2">
+              <div class="pipe-node" id="pipeNode2">2</div>
+              <div class="pipe-text">
+                <div class="pipe-title">Parse Disc Menus</div>
+                <div class="pipe-sub" id="pipeSub2">Waiting for disc</div>
+              </div>
+            </div>
+            <div class="pipe-connector" id="pipeConn2"></div>
+            <div class="pipe-step is-pending" id="pipeStep3">
+              <div class="pipe-node" id="pipeNode3">3</div>
+              <div class="pipe-text">
+                <div class="pipe-title">Configure Titles</div>
+                <div class="pipe-sub" id="pipeSub3">Names, Folders &amp; Flags</div>
+              </div>
+            </div>
+            <div class="pipe-connector" id="pipeConn3"></div>
+            <div class="pipe-step is-pending" id="pipeStep4">
+              <div class="pipe-node" id="pipeNode4">4</div>
+              <div class="pipe-text">
+                <div class="pipe-title">Rip &amp; Tag (1 Pass)</div>
+                <div class="pipe-sub" id="pipeSub4">Single-pass rip &amp; rename</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ACTIVE OPERATION PROGRESS + STOP BANNER -->
+          <div id="discActiveOpBar" class="disc-op-banner hidden">
+            <div class="disc-op-info">
+              <div class="disc-op-top">
+                <strong id="discActiveOpTitle">Working...</strong>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-danger"
+                  id="btnStopDiscOpInline"
+                  data-tooltip="Abort the active disc operation cleanly"
+                  data-tooltip-pos="left"
+                >&#9632; Stop Operation</button>
+              </div>
+              <div id="scanProgressBox" class="progress-box hidden">
+                <div class="progress-bar"><div class="progress-fill" id="scanProgressFill"></div></div>
+                <div id="scanProgressText" class="muted"></div>
+              </div>
+              <div id="menuParseProgressBox" class="progress-box hidden">
+                <div class="progress-bar"><div class="progress-fill" id="menuParseProgressFill"></div></div>
+                <div id="menuParseProgressText" class="muted">Starting menu crawl...</div>
+              </div>
+              <div id="ripProgressBox" class="progress-box hidden">
+                <div id="ripSubsteps" class="rip-substeps hidden">
+                  <span class="rip-chip" data-substep="1">1. Read Disc (1 Pass)</span>
+                  <span class="rip-chip" data-substep="2">2. Tag Tracks &amp; Titles</span>
+                  <span class="rip-chip" data-substep="3">3. Rename &amp; Sort</span>
+                </div>
+                <div class="progress-bar"><div class="progress-fill" id="ripProgressFill"></div></div>
+                <div id="ripProgressText" class="muted"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- STEP 1: SCAN DISC + INLINE TMDB MATCH -->
+          <div id="discStep1Row" class="disc-step1-row">
+            <div id="discScanBar" class="disc-section-box">
+              <div class="ai-workbench-top">
+                <div>
+                  <span class="step-badge">STEP 1</span>
+                  <strong>Scan Loaded Disc (One-Time MakeMKV Read)</strong>
+                  <span id="discScanCacheBadge" class="badge high hidden">Cached</span>
+                  <div id="discMeta" class="muted" style="margin-top:3px;">Insert a DVD or Blu-ray, or click Scan Loaded Disc.</div>
+                </div>
+                <div class="actions">
+                  <button
+                    class="btn btn-primary"
+                    id="btnScanDisc"
+                    data-tooltip="Query MakeMKV &amp; DVD IFOs once (cached per disc across steps and reloads)"
+                    data-tooltip-pos="left"
+                  >Scan Loaded Disc</button>
+                  <button
+                    type="button"
+                    class="btn btn-sm hidden"
+                    id="btnForceScanDisc"
+                    data-tooltip="Bypass cached disc scan and re-read table of contents from the optical drive"
+                    data-tooltip-pos="left"
+                  >Force Rescan</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="discTmdbBox" class="disc-tmdb-box hidden">
+              <div class="ai-workbench-top">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <span class="step-badge">STEP 1 &middot; TMDB</span>
+                  <strong>Match on TMDB &amp; Choose Library</strong>
+                  <div class="media-type-toggle" role="group" aria-label="Disc media type">
+                    <button type="button" class="btn btn-sm" id="btnDiscTypeMovie" data-tooltip="Save into Movies library folder (e.g. F:\Movies\Title (Year))">Movie &rarr; F:\Movies</button>
+                    <button type="button" class="btn btn-sm" id="btnDiscTypeTv" data-tooltip="Save into TV Shows library folder (e.g. F:\TV\Show\Season 01)">TV Show &rarr; F:\TV</button>
+                    <button type="button" class="btn btn-sm" id="btnDiscTypeStaging" data-tooltip="Save into Staging folder (F:\_MKVStaging)">Staging</button>
+                  </div>
+                  <label class="checkbox-inline hidden" id="discTvSeasonWrap" style="font-size:0.8rem;">
+                    Season
+                    <input type="number" id="discTvSeasonNum" min="0" max="99" value="1" style="width:62px; margin-top:0;" />
+                  </label>
+                </div>
+                <div id="discTmdbSelected"></div>
+              </div>
+              <div class="row-form" style="margin-top:8px;">
+                <input type="text" id="discTmdbQuery" placeholder="Search TMDB for this disc's movie or TV series..." />
+                <input type="number" id="discTmdbYear" placeholder="Year" min="1900" max="2100" style="width:90px; flex:0 0 auto; margin-top:0;" />
+                <button type="button" class="btn btn-sm" id="btnDiscTmdbSearch">Search TMDB</button>
+              </div>
+              <div id="discTmdbResults" class="tmdb-list"></div>
+            </div>
+          </div>
+
+          <!-- STEP 2: PARSE DVD MENUS -->
+          <div id="discMenuBar" class="disc-section-box hidden">
+            <div class="ai-workbench-top">
+              <div>
+                <span class="step-badge">STEP 2</span>
+                <span class="badge medium">HEADLESS VLC + AI</span>
+                <strong>Parse Disc Menus (DVD &amp; Blu-ray)</strong>
+                <span id="discMenuCacheBadge" class="badge high hidden">Cached</span>
+                <div class="muted" style="font-size:0.8rem; margin-top:2px;">
+                  Opens DVD or Blu-ray (HDMV / BD-J) menus invisibly, captures screenshots + exact playtimes, and caches results for this disc. Menu item names become your <code>.mkv</code> filenames (except Play Movie, which uses the movie folder name).
+                </div>
+              </div>
+              <div class="actions" style="align-items:center;">
+                <select id="discMenuAiProvider" style="width:auto;" data-tooltip="Choose AI vision backend to read disc menu screens">
+                  <option value="ollama">Local LLM (gemma4:12b)</option>
+                  <option value="gemini">Gemini Cloud</option>
+                </select>
+                <button
+                  type="button"
+                  class="btn btn-heavy-scan"
+                  id="btnParseDvdMenus"
+                  data-tooltip="Launch headless VLC menu crawler (cached automatically once complete)"
+                  data-tooltip-pos="left"
+                >Parse Disc Menus</button>
+                <button
+                  type="button"
+                  class="btn btn-sm hidden"
+                  id="btnReparseDvdMenus"
+                  data-tooltip="Ignore cached menu crawl and re-crawl disc menus from scratch"
+                  data-tooltip-pos="left"
+                >Re-parse</button>
+              </div>
+            </div>
+            <div id="discMenuScreensPreview" class="menu-screens-strip"></div>
+          </div>
+
+          <!-- STEP 4: DESTINATION & SINGLE-PASS RIP -->
+          <div id="discRipControls" class="rip-controls hidden">
+            <label>Rip Destination Folder (Main feature &amp; folder name match this)
+              <input type="text" id="ripDestDir" placeholder="F:\Movies\Movie Title (Year)" />
+            </label>
+            <label
+              class="checkbox-inline"
+              data-tooltip="Uses +sel:forced MakeMKV profile to automatically include forced-only subtitle streams during the rip"
+            >
+              <input type="checkbox" id="useForcedProfile" checked />
+              Use +sel:forced MakeMKV profile
+            </label>
+            <button
+              class="btn btn-accent"
+              id="btnRipSelected"
+              data-tooltip="Reads disc once with MakeMKV, applies configured track flags &amp; names, and renames Main Feature + Menu Items into their folders"
+              data-tooltip-pos="left"
+            >Step 4: Rip Selected Titles (1 Pass)</button>
+          </div>
+          <div id="discTitlesTable"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MOVIES TAB -->
+    <section id="tab-movies" class="tab-panel">
+      <div class="card collapsible-card" id="cardMovieSelect">
+        <div class="card-header">
+          <div class="card-title-wrap" role="button" tabindex="0" aria-expanded="true">
+            <button type="button" class="card-collapse-btn" aria-label="Toggle section">&#9662;</button>
+            <span class="step-badge">STEP 1</span>
+            <h2>Select &amp; Analyze Movie</h2>
+            <span id="movieSelectCardSummary" class="card-collapse-summary"></span>
+          </div>
+          <div class="actions">
+            <button
+              class="btn"
+              id="btnAuditLibrary"
+              data-tooltip="Read-only scan across F:\Movies for broken container titles, _t00 suffixes, and forced subs"
+              data-tooltip-pos="left"
+            >Audit F:\Movies (Read-Only)</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="row-form">
+            <select id="movieSelect"></select>
+            <input type="text" id="movieFolderInput" placeholder="Or enter folder path (e.g. F:\Movies\The Incredible Hulk)" />
+            <button
+              class="btn btn-primary"
+              id="btnAnalyzeMovie"
+              data-tooltip="Inspect main movie &amp; extras MKVs, grab thumbnails, and match TMDB metadata"
+              data-tooltip-pos="left"
+            >Analyze Movie</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="movieAnalysisArea" class="hidden">
+        <div class="card collapsible-card" id="cardMovieMain">
+          <div class="card-header">
+            <div class="card-title-wrap" role="button" tabindex="0" aria-expanded="true">
+              <button type="button" class="card-collapse-btn" aria-label="Toggle section">&#9662;</button>
+              <span class="step-badge step-2">STEP 2</span>
+              <h2>Edit Title, Filename &amp; Tracks</h2>
+              <span id="movieMainCardSummary" class="card-collapse-summary"></span>
+            </div>
+            <div class="actions">
+              <button
+                class="btn btn-accent"
+                id="btnPreviewMoviePlan"
+                data-tooltip="Scroll down to Step 3 to review unified file+title diffs and apply approved changes"
+                data-tooltip-pos="left"
+              >Step 3: Review &amp; Apply &darr;</button>
+            </div>
+          </div>
+          <div class="card-body">
+            <p class="muted card-hint">Edit the canonical title, target filename, or audio/subtitle flags below, then open Step 3 to review &amp; apply.</p>
+            <div class="grid-2">
+              <div>
+                <label>Canonical Container Title (can keep colons `:`)
+                  <input type="text" id="movieCanonicalTitle" />
+                </label>
+                <label>Target Filename
+                  <input type="text" id="movieTargetFilename" />
+                </label>
+                <div id="movieMainMeta" class="muted"></div>
+              </div>
+              <div>
+                <label>TMDB Lookup
+                  <div class="row-form">
+                    <input type="text" id="tmdbMovieQuery" placeholder="Search TMDB..." />
+                    <input type="number" id="tmdbMovieYear" placeholder="Year" min="1900" max="2100" style="width:90px; flex:0 0 auto; margin-top:0;" data-tooltip="Optional release year filter" />
+                    <button
+                      class="btn btn-sm"
+                      id="btnTmdbMovieSearch"
+                      data-tooltip="Search TMDB by title and rank matches by closest movie runtime"
+                    >Search</button>
+                  </div>
+                </label>
+                <div id="tmdbMovieResults" class="tmdb-list"></div>
+              </div>
+            </div>
+
+            <h3>Audio &amp; Subtitle Tracks</h3>
+            <div id="movieTracksTable"></div>
+          </div>
+        </div>
+
+        <div class="card collapsible-card" id="cardMovieExtras">
+          <div class="card-header">
+            <div class="card-title-wrap" role="button" tabindex="0" aria-expanded="true">
+              <button type="button" class="card-collapse-btn" aria-label="Toggle section">&#9662;</button>
+              <span class="step-badge step-2">STEP 2 &middot; EXTRAS</span>
+              <h2>Sort &amp; Classify Extras</h2>
+              <span id="movieExtrasCardSummary" class="card-collapse-summary"></span>
+            </div>
+            <div class="actions" style="align-items:center;">
+              <label class="checkbox-inline" style="font-size:0.8rem;" data-tooltip="Number of evenly spaced frames extracted and sent to AI for every selected extra clip">
+                Frames
+                <input type="number" id="movieAiFrameCount" min="1" max="20" value="4" style="width:62px; margin-top:0;" />
+              </label>
+              <label class="checkbox-inline" style="font-size:0.8rem;" data-tooltip="Hide the original clip filename from the AI so generic or misleading names do not bias classification">
+                <input type="checkbox" id="movieAiObfuscate" />
+                Obfuscate filename
+              </label>
+              <select id="movieAiProviderSelect" style="width:auto;" data-tooltip="Choose AI backend for classifying bonus features">
+                <option value="ollama">Local LLM (gemma4:12b)</option>
+                <option value="gemini">Gemini Cloud</option>
+              </select>
+              <button
+                class="btn btn-sm"
+                id="btnClassifyExtrasAi"
+                data-tooltip="Send frames of all checked extra clips to your selected AI to suggest Plex folder categories &amp; titles"
+                data-tooltip-pos="left"
+              >Classify Selected with AI</button>
+            </div>
+          </div>
+          <div class="card-body">
+            <div id="movieExtrasArea"></div>
+            <div class="step-footer">
+              <span class="muted">Ready to apply? Review every proposed edit in Step 3 before modifying disk files.</span>
+              <button
+                class="btn btn-accent"
+                id="btnPreviewMoviePlanBottom"
+                data-tooltip="Open Step 3 checklist with unified rename + title changes and duplicate detection"
+                data-tooltip-pos="left"
+              >Step 3: Review &amp; Apply Changes &rarr;</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TV SHOWS TAB -->
+    <section id="tab-tv" class="tab-panel">
+      <div class="card collapsible-card" id="cardTvSelect">
+        <div class="card-header">
+          <div class="card-title-wrap" role="button" tabindex="0" aria-expanded="true">
+            <button type="button" class="card-collapse-btn" aria-label="Toggle section">&#9662;</button>
+            <span class="step-badge">STEP 1</span>
+            <h2>Select TV Show &amp; Season</h2>
+            <span id="tvSelectCardSummary" class="card-collapse-summary"></span>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="row-form">
+            <select id="tvShowSelect"></select>
+            <input type="text" id="tvShowInput" placeholder="Or enter TV show path (e.g. F:\TV\Seinfeld)" />
+            <select id="tvSeasonSelect" style="max-width:230px;" data-tooltip="Filter audit to a single season folder (or scan all seasons)">
+              <option value="">All Seasons (entire show)</option>
+            </select>
+            <button
+              class="btn btn-primary"
+              id="btnAnalyzeTv"
+              data-tooltip="Scan the selected season (or whole show) for Plex naming, MakeMKV suffixes, and container title mismatches"
+              data-tooltip-pos="left"
+            >Analyze Show</button>
+          </div>
+          <div class="row-form" style="margin-top:10px;">
+            <input type="text" id="tmdbTvQuery" placeholder="TMDB TV Show search (optional, loads episode titles &amp; synopses)..." />
+            <input type="number" id="tmdbTvYear" placeholder="Year" min="1900" max="2100" style="width:90px; flex:0 0 auto; margin-top:0;" data-tooltip="Optional first-air year filter (e.g. 2005 vs 2024)" />
+            <button
+              class="btn btn-sm"
+              id="btnTmdbTvSearch"
+              data-tooltip="Search TMDB for the TV series so episode names &amp; synopses can be matched"
+              data-tooltip-pos="left"
+            >Match TMDB Show</button>
+            <span id="tmdbTvSelected" class="muted"></span>
+          </div>
+          <div id="tmdbTvResults" class="tmdb-list"></div>
+        </div>
+      </div>
+
+      <div id="tvAnalysisArea" class="hidden">
+        <div class="card collapsible-card" id="cardTvEditor">
+          <div class="card-header">
+            <div class="card-title-wrap" role="button" tabindex="0" aria-expanded="true">
+              <button type="button" class="card-collapse-btn" aria-label="Toggle section">&#9662;</button>
+              <span class="step-badge step-2">STEP 2 &middot; EDIT</span>
+              <h2>Review &amp; Edit Episodes</h2>
+              <span id="tvAuditCardSummary" class="card-collapse-summary"></span>
+            </div>
+            <div class="actions" style="align-items:center;">
+              <label class="checkbox-inline" style="font-size:0.8rem;" data-tooltip="Include already-clean episodes in the table so you can re-verify any file with AI">
+                <input type="checkbox" id="tvShowCleanCb" />
+                Show clean
+              </label>
+              <button
+                class="btn btn-accent"
+                id="btnPreviewTvPlan"
+                data-tooltip="Scroll down to Step 3 to review unified file+title diffs and apply changes"
+                data-tooltip-pos="left"
+              >Step 3: Review &amp; Apply &darr;</button>
+            </div>
+          </div>
+          <div class="card-body">
+            <p class="muted card-hint">Edit Season, Episode, Target Filename, or Container Title inline below. File rename + container title are combined into one line item in Step 3. Duplicate targets are highlighted automatically.</p>
+            <div id="tvSummaryPills" class="pills"></div>
+
+            <div id="tvAiWorkbench" class="ai-workbench">
+              <div class="ai-workbench-top">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <span class="badge medium">HEAVY COMPUTE &middot; FFMPEG + AI</span>
+                  <strong>Episode Identification &amp; Title-Card Scanner</strong>
+                  <span id="tvSelectedCountPill" class="badge low">0 files selected</span>
+                </div>
+                <div class="actions" style="align-items:center;">
+                  <button
+                    class="btn btn-sm"
+                    id="btnTvSelectUnnamed"
+                    data-tooltip="Select all unnamed episode files for batch scanning"
+                  >Select Unnamed</button>
+                  <button
+                    class="btn btn-sm"
+                    id="btnTvClearSel"
+                    data-tooltip="Uncheck all files in the table"
+                  >Clear Selection</button>
+                  <select id="tvAiProviderSelect" style="width:auto;" data-tooltip="Choose AI backend for episode identification">
+                    <option value="ollama">Local LLM (gemma4:12b)</option>
+                    <option value="gemini">Gemini Cloud</option>
+                  </select>
+                  <label class="checkbox-inline" style="font-size:0.8rem;" data-tooltip="Number of keyframes extracted and sent to AI for every selected video file (1–20)">
+                    Frames
+                    <input type="number" id="tvAiFrameCount" min="1" max="20" value="6" style="width:62px; margin-top:0;" />
+                  </label>
+                  <label class="checkbox-inline" style="font-size:0.8rem;" data-tooltip="Scan the first 2 minutes for an on-screen title card before falling back to full-episode frame identification">
+                    <input type="checkbox" id="tvTryTitleCardFirst" checked />
+                    Title card first
+                  </label>
+                  <label class="checkbox-inline" style="font-size:0.8rem;" data-tooltip="Hide the real filename from the AI so misleading filenames cannot bias episode matching">
+                    <input type="checkbox" id="tvAiObfuscate" />
+                    Obfuscate filename
+                  </label>
+                </div>
+              </div>
+
+              <div class="ai-workbench-actions">
+                <div class="ai-action-box heavy-scan">
+                  <div class="ai-action-row">
+                    <button
+                      class="btn btn-heavy-scan"
+                      id="btnTvTitleCardBatch"
+                      data-tooltip="Heavy batch job: extracts intro frames (0–2m) via FFmpeg &amp; runs AI vision OCR on every checked file"
+                    >Scan Title Cards &middot; 0&ndash;2m (0 selected)</button>
+                  </div>
+                  <div class="muted" style="font-size:0.8rem;">Heavy job: extracts ~40 intro frames (0&ndash;2m) per file via FFmpeg &amp; runs AI vision OCR on every checked file.</div>
+                </div>
+                <div class="ai-action-box heavy-ai">
+                  <div class="ai-action-row">
+                    <button
+                      class="btn btn-primary btn-heavy-ai"
+                      id="btnGeminiBatch"
+                      data-tooltip="Heavy batch job: runs FFmpeg frame extraction and AI episode matching on every checked file"
+                      data-tooltip-pos="left"
+                    >Identify Selected with AI (0 selected)</button>
+                  </div>
+                  <div class="muted" style="font-size:0.8rem;">Heavy job: extracts keyframes across each video (plus title-card scan if checked) and runs AI episode matching.</div>
+                </div>
+              </div>
+
+              <div id="tvBatchConfirmBar" class="batch-confirm-bar hidden">
+                <div id="tvBatchConfirmText"></div>
+                <div class="actions">
+                  <button type="button" class="btn btn-sm" id="btnCancelConfirmTvBatch">Cancel</button>
+                  <button type="button" class="btn btn-sm btn-warn" id="btnConfirmTvBatch">Start Batch Job</button>
+                </div>
+              </div>
+
+              <div id="tvBatchProgressBox" class="batch-progress-box hidden">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px;">
+                  <strong id="tvBatchProgressText">Running batch scan...</strong>
+                  <button type="button" class="btn btn-sm btn-danger-outline" id="btnCancelTvBatch">Stop Batch</button>
+                </div>
+                <div class="progress-bar"><div class="progress-fill" id="tvBatchProgressFill"></div></div>
+              </div>
+            </div>
+
+            <div id="tvEpisodesTable"></div>
+            <div id="tvStep2Footer" class="step-footer">
+              <div id="tvDuplicateNotice" class="muted"></div>
+              <button
+                class="btn btn-accent"
+                id="btnPreviewTvPlanBottom"
+                data-tooltip="Build unified file+title diffs, check for duplicates, and open Step 3 to apply"
+                data-tooltip-pos="left"
+              >Step 3: Review &amp; Apply Changes &rarr;</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SETTINGS & HISTORY TAB -->
+    <section id="tab-settings" class="tab-panel">
+      <div class="card collapsible-card" id="cardSettings">
+        <div class="card-header">
+          <div class="card-title-wrap" role="button" tabindex="0" aria-expanded="true">
+            <button type="button" class="card-collapse-btn" aria-label="Toggle section">&#9662;</button>
+            <h2>Configuration</h2>
+          </div>
+          <div class="actions">
+            <button
+              class="btn btn-sm"
+              id="btnFetchOllamaModels"
+              data-tooltip="Query local Ollama (/api/tags) for installed models"
+            >Refresh Ollama Models</button>
+            <button
+              class="btn btn-sm"
+              id="btnTestOllama"
+              data-tooltip="Test connection to your configured Local LLM (Ollama) and verify the model is available"
+            >Test Local LLM</button>
+            <button
+              class="btn btn-primary"
+              id="btnSaveConfig"
+              data-tooltip="Persist paths, AI provider, API keys, and disc auto-open preferences to config.json"
+              data-tooltip-pos="left"
+            >Save Settings</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div id="aiTestStatus" class="muted" style="margin-bottom:10px;"></div>
+          <div id="settingsForm" class="grid-2"></div>
+          <datalist id="ollamaModelsList">
+            <option value="gemma4:12b"></option>
+          </datalist>
+        </div>
+      </div>
+
+      <div class="card collapsible-card" id="cardHistory">
+        <div class="card-header">
+          <div class="card-title-wrap" role="button" tabindex="0" aria-expanded="true">
+            <button type="button" class="card-collapse-btn" aria-label="Toggle section">&#9662;</button>
+            <h2>Applied Changes History</h2>
+          </div>
+          <button
+            class="btn btn-sm"
+            id="btnRefreshHistory"
+            data-tooltip="Reload the audit log of applied metadata edits and file moves from history.jsonl"
+            data-tooltip-pos="left"
+          >Refresh</button>
+        </div>
+        <div class="card-body">
+          <div id="historyTable"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- APPROVAL PANEL (STEP 3 - SHARED) -->
+    <section id="approvalPanel" class="card collapsible-card approval-panel hidden">
+      <div class="card-header">
+        <div class="card-title-wrap" role="button" tabindex="0" aria-expanded="true">
+          <button type="button" class="card-collapse-btn" aria-label="Toggle section">&#9662;</button>
+          <span class="step-badge step-3">STEP 3 &middot; REVIEW &amp; APPLY</span>
+          <h2 id="planTitle">Proposed Changes</h2>
+          <span id="approvalHeaderSummary" class="card-collapse-summary"></span>
+        </div>
+        <div class="actions">
+          <button
+            class="btn btn-sm"
+            id="btnToggleAllChanges"
+            data-tooltip="Check or uncheck all proposed changes in this list"
+          >Toggle All</button>
+          <button
+            class="btn btn-sm"
+            id="btnClosePlan"
+            data-tooltip="Dismiss the proposed changes checklist without modifying any files"
+          >Close</button>
+          <button
+            class="btn btn-accent"
+            id="btnApplyPlan"
+            data-tooltip="Execute ONLY the checked changes below (updates container titles + renames files together)"
+            data-tooltip-pos="left"
+          >Apply Approved Changes</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <p class="muted card-hint">Check or uncheck items below. File rename + MKV container title run as one unified item. Nothing on disk changes until you click <strong>Apply</strong>.</p>
+        <div id="approvalSummaryBanner" class="approval-summary-banner"></div>
+        <div id="planChangesTable"></div>
+        <div id="planApplyResult" class="apply-result hidden"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- CLICK-TO-ASSOCIATE DVD SCREENSHOT MODAL -->
+  <div id="menuAssocModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="menuAssocHeading">
+    <div class="modal-dialog card">
+      <div class="card-header">
+        <h2 id="menuAssocHeading">Associate Screenshot to Rip Title</h2>
+        <button type="button" class="btn btn-sm" id="btnCloseMenuAssoc" title="Close">&times;</button>
+      </div>
+      <div class="menu-assoc-preview">
+        <img id="menuAssocImg" alt="Menu screenshot" />
+        <div class="row-form" style="justify-content:space-between; margin-top:6px;">
+          <div id="menuAssocMeta" class="muted"></div>
+          <a id="menuAssocRawLink" class="tmdb-link" target="_blank" rel="noopener">Open Full Image &#8599;</a>
+        </div>
+      </div>
+      <label>Rip Section Title (ID)
+        <select id="menuAssocTitleSelect"></select>
+      </label>
+      <label>Menu Item / Title Name
+        <input type="text" id="menuAssocLabelInput" placeholder="e.g. Behind the Gas" />
+      </label>
+      <label>Plex Extras Folder
+        <select id="menuAssocFolderSelect"></select>
+      </label>
+      <div class="actions" style="margin-top:14px; justify-content:flex-end;">
+        <button type="button" class="btn" id="btnCancelMenuAssoc">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btnSaveMenuAssoc">Apply Association</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LIVE ACTIVITY LOG DOCK -->
+  <aside id="activityDock" class="activity-dock collapsed">
+    <div id="activityResizeHandle" class="activity-resize-handle" data-tooltip="Drag up or down to resize the activity log height"></div>
+    <div class="activity-header" id="activityHeader">
+      <div class="activity-title" id="activityTitleToggle" title="Click to expand or collapse Activity Log">
+        <span class="dot online" id="logStatusDot"></span>
+        <strong>Activity Log</strong>
+        <span id="logLatestPreview" class="muted log-preview">Ready — actions will stream here live.</span>
+      </div>
+      <div class="actions">
+        <button
+          class="btn btn-sm"
+          id="btnNerdLog"
+          aria-pressed="false"
+          data-tooltip="Toggle granular debug trace entries, metadata, file paths, and navigation steps"
+        >Nerd Log</button>
+        <button
+          class="btn btn-sm"
+          id="btnCopyLogs"
+          data-tooltip="Copy currently visible activity log entries to clipboard"
+        >Copy</button>
+        <button
+          class="btn btn-sm"
+          id="btnClearLogs"
+          data-tooltip="Clear the live activity log stream"
+        >Clear</button>
+        <button
+          class="btn btn-sm"
+          id="btnMaxLogDock"
+          data-tooltip="Expand activity log to fill most of the screen (or restore height)"
+        >Maximize</button>
+        <button
+          class="btn btn-sm"
+          id="btnToggleLogDock"
+          data-tooltip="Expand or collapse the live activity log panel"
+          data-tooltip-pos="left"
+        >Expand</button>
+      </div>
+    </div>
+    <div id="activityBody" class="activity-body">
+      <div id="activityEntries" class="activity-entries"></div>
+    </div>
+  </aside>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
