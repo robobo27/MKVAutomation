@@ -30,6 +30,19 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev]"
 
+      - name: Install FFmpeg and MKVToolNix for tests
+        shell: pwsh
+        run: |
+          choco install ffmpeg mkvtoolnix -y --no-progress
+          $mkvDir = "C:\Program Files\MKVToolNix"
+          if (Test-Path $mkvDir) {
+            $mkvDir | Out-File -FilePath $env:GITHUB_PATH -Append
+          }
+          $ffmpegBin = (Get-ChildItem -Path "C:\ProgramData\chocolatey\lib\ffmpeg" -Filter "ffmpeg.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1).DirectoryName
+          if ($ffmpegBin) {
+            $ffmpegBin | Out-File -FilePath $env:GITHUB_PATH -Append
+          }
+
       - name: Run pytest suite
         run: python -m pytest -q tests
 
