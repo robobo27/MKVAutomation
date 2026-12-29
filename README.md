@@ -4,21 +4,51 @@ Automated Windows optical disc ripper, Plex library organizer, metadata tagger, 
 
 MKVAutomation scans DVDs and Blu-rays via MakeMKV, headlessly crawls disc menus using VLC + OCR + AI vision to map titles to their real menu names and Plex extras folders, and performs a single-pass rip, track-flagging, container retitling, and folder sort.
 
+## Workflow Overview
+
+```mermaid
+stateDiagram-v2
+    [*] --> Step1_Scan: Insert disc
+    Step1_Scan: Step 1 · Scan Disc & Match TMDB
+    Step2_Menus: Step 2 · Parse Disc Menus (VLC + OCR + AI)
+    Step3_Configure: Step 3 · Configure Titles, Tracks & Extras
+    Step4_Rip: Step 4 · Rip, Tag & Organize (1 Pass)
+
+    Step1_Scan --> Step2_Menus: Cache scan & select movie/show
+    Step2_Menus --> Step3_Configure: Map menu items to MakeMKV titles
+    Step3_Configure --> Step4_Rip: Confirm selection & destination
+    Step4_Rip --> [*]: Plex-ready MKVs sorted
+```
+
 ---
 
 ## Screenshots
 
-### Full Disc Workflow (*Bad Boys II* DVD)
+### Full 4-Step Disc Workflow (*The Simpsons Movie*, 2007)
 
 ![MKVAutomation full disc workflow](docs/screenshots/overview.png)
 
-### Step 1 & Step 4 — Disc Scan, TMDB Match & Live Rip Progress
+### Step 1 — Scan Disc & Match on TMDB
 
-![Disc workflow and TMDB match](docs/screenshots/disc-workflow.png)
+Shows the cached MakeMKV scan (`21 title(s)`) and TMDB match panel with **The Simpsons Movie (2007)** selected.
 
-### Step 2 & Step 3 — Parsed Menu Titles & Plex Extras Mapping
+![Step 1: Scan disc and match TMDB](docs/screenshots/step1-scan-tmdb.png)
 
-![Mapped titles and Plex extras folders](docs/screenshots/menu-mapping.png)
+### Step 2 — Parse Disc Menus (Headless VLC + OCR + AI)
+
+Shows the parsed menu thumbnails (`main_menu`, `extras_menu`, `deleted_scenes_menu`, and mapped video entries with duration and MakeMKV title badges).
+
+![Step 2: Parse disc menus](docs/screenshots/step2-menu-parse.png)
+
+### Step 3 — Configure Titles, Tracks & Extras
+
+Shows the mapped titles table with `Menu ±Xs` match badges, extracted menu names, and Plex extras folder assignments (`Deleted Scenes\`, `Other\`, `Featurettes\`, `Trailers\`).
+
+![Step 3: Configure titles and Plex extras folders](docs/screenshots/step3-configure-titles.png)
+
+### Step 4 — Rip, Tag & Sort in 1 Pass
+
+Clicking **Step 4: Rip Selected Titles (1 Pass)** reads the selected titles once via MakeMKV, applies track flags/titles (`mkvpropedit`), and moves files into the final movie and Plex extras folders.
 
 ---
 
